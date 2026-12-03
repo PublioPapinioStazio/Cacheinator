@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Configurazione del servizio che preme i tasti al posto dell'utente.
+
+    canPerformGestures e' **false** di proposito: senza quella capacita' Android non permette
+    al servizio di chiamare dispatchGesture, quindi un tocco a coordinate sullo schermo qui e'
+    impossibile per costruzione e non per disciplina. Gli elementi si raggiungono solo per
+    testo. E' la risposta al modo in cui questi automatismi sbagliano bersaglio.
+
+    I due flag servono entrambi: flagIncludeNotImportantViews perche' su Android 16 il bottone
+    vero dei tasti delle Impostazioni e' marcato come non importante, e senza questo flag non
+    comparirebbe affatto nell'albero; flagReportViewIds per poter scrivere nel log
+    l'identificativo di cio' che si e' trovato, utile al collaudo.
+
+    flagRetrieveInteractiveWindows manca di proposito. Costringe Android a tracciare tutte le
+    finestre, e da li' ogni servizio di accessibilita' del telefono riceve anche gli eventi
+    della barra di stato e delle notifiche: e' cosi' che Cacheinator ha rotto CarrierSwitcher.
+    Qui non serve, perche' anche la finestra di conferma si legge con getRootInActiveWindow():
+    collaudato sul Titan il 14/10/2026, il tasto OK si trova e l'uscita dell'utente si vede
+    come prima.
+
+    packageNames non e' dichiarato di proposito: limitarlo alle Impostazioni renderebbe il
+    servizio cieco a tutto il resto, e con esso sparirebbe la capacita' di accorgersi che
+    l'utente se n'e' andato altrove e di fermare subito la sequenza.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+    android:canPerformGestures="false"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="100"
+    android:description="@string/accessibility_service_description" />

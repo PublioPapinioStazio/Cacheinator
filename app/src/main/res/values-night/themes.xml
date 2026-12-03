@@ -1,0 +1,22 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Senza barra: la barra dell'app sta nel layout, vedi MainActivity.applySystemBarInsets(). -->
+    <style name="Theme.Cacheinator" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/purple_200</item>
+        <item name="colorPrimaryVariant">@color/purple_700</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">@color/teal_200</item>
+        <item name="colorSecondaryVariant">@color/teal_200</item>
+        <item name="colorOnSecondary">@color/black</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
+        <!--
+            Icona intera nella schermata d'avvio. Senza questo, con lo sfondo dell'icona grigio
+            puro Android disegna solo il primo piano, e del tasto nucleare resta il quadrato
+            bianco dell'immagine invece della forma dell'icona come nella Home.
+        -->
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <!-- Customize your theme here. -->
+    </style>
+</resources>

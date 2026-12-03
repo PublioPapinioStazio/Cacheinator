@@ -1,0 +1,55 @@
+<resources>
+    <string name="app_name">Cacheinator</string>
+
+    <!-- Descrizione mostrata da Android in Impostazioni -> Accessibilità. -->
+    <string name="accessibility_service_description">Permette a Cacheinator di premere al posto tuo «Forza interruzione» e «Svuota cache» nelle Impostazioni, per le sole app che hai spuntato.</string>
+
+    <!-- Riga di stato del servizio, in cima alla schermata. -->
+    <string name="service_on">✓ Servizio di accessibilità attivo</string>
+    <string name="service_off">✗ Servizio di accessibilità non attivo</string>
+    <string name="service_dead">✗ Servizio acceso ma non in esecuzione: spegnilo e riaccendilo</string>
+    <string name="service_enable">Attiva</string>
+
+    <!-- Titoli delle due colonne di spunte, elenco delle app e tasti in fondo alla schermata. -->
+    <string name="check_stop">Interrompi</string>
+    <string name="check_cache">Svuota cache</string>
+    <string name="nuke">Nuke\'em all</string>
+    <string name="stop_only">Forza interruzione</string>
+    <string name="loading">Lettura delle app installate…</string>
+    <string name="no_apps">Nessuna app da mostrare.</string>
+
+    <!-- Messaggi mostrati quando la sequenza non può partire. -->
+    <string name="msg_nothing_selected">Non hai spuntato niente.</string>
+    <string name="msg_nothing_to_stop">Non hai spuntato nessuna app da interrompere.</string>
+    <string name="msg_service_off">Il servizio di accessibilità non è attivo.\n\nPremi «Attiva» qui sopra, cerca Cacheinator nell\'elenco e accendilo. Se l\'interruttore è bloccato, vai in Impostazioni → App → Cacheinator, menu ⋮, «Consenti impostazioni con limitazioni».</string>
+    <string name="msg_texts_unavailable">Non riesco a leggere dalle Impostazioni di questo telefono i testi dei tasti da premere, quindi non parto: tirare a indovinare qui vorrebbe dire rischiare di premere «Disinstalla».</string>
+    <string name="msg_busy">C\'è già una sequenza in corso.</string>
+
+    <!--
+        Riepilogo mostrato al ritorno dalla sequenza. Se è andato tutto bene c'è solo il
+        messaggio di successo; altrimenti il perché dell'interruzione e una riga per ogni app
+        non riuscita.
+    -->
+    <string name="report_success">Completato con successo</string>
+    <string name="report_title">Completato con errori</string>
+    <string name="report_title_aborted">Interrotto</string>
+    <string name="report_abort_at">Mi sono fermato su %1$s: %2$s.</string>
+    <string name="report_cause_away">le Impostazioni non erano più a schermo</string>
+    <string name="report_cause_service">Il servizio di accessibilità si è fermato prima della fine.</string>
+    <string name="report_cause_error">Mi sono fermato per un errore imprevisto.</string>
+    <string name="report_line">%1$s: %2$s</string>
+    <string name="report_stopped">interrotta</string>
+    <string name="report_already_stopped">era già ferma</string>
+    <string name="report_cache_cleared">cache svuotata</string>
+    <string name="report_cache_empty">cache già vuota</string>
+    <string name="report_not_run">non eseguita</string>
+    <string name="report_no_page">non ho riconosciuto la sua pagina nelle Impostazioni</string>
+    <string name="report_no_stop_button">non ho trovato il tasto «Forza interruzione»</string>
+    <string name="report_no_confirm">la richiesta di conferma non è comparsa</string>
+    <string name="report_not_stopped">non risulta ferma</string>
+    <string name="report_no_storage_row">non ho trovato «Spazio di archiviazione e cache»</string>
+    <string name="report_no_cache_button">non ho trovato il tasto «Svuota cache»</string>
+    <string name="report_cache_unconfirmed">premuto «Svuota cache», ma non ho potuto confermarlo</string>
+    <string name="report_refused">accanto al tasto giusto ce n\'era uno pericoloso, quindi non ho premuto niente</string>
+    <string name="report_timeout">tempo scaduto</string>
+</resources>

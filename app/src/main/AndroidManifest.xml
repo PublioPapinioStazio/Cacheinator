@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Serve a vedere le app installate: da Android 11, senza questo permesso, l'elenco
+        torna incompleto e senza nessun errore. Serve anche a leggere le risorse delle
+        Impostazioni, da cui SettingsText ricava i testi dei tasti da premere.
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Cacheinator">
+
+        <!--
+            singleTop perche' a fine sequenza e' il servizio a riportare qui l'utente: senza,
+            ogni sequenza lascerebbe dietro di se' una copia della schermata.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Il servizio che preme i tasti nelle Impostazioni. Lo accende l'utente da
+            Impostazioni -> Accessibilita'; da li' in poi e' Android a collegarlo e a
+            scollegarlo, anche dopo un riavvio del telefono.
+        -->
+        <service
+            android:name=".NukeService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+
+</manifest>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Larghezza di ciascuna delle due colonne di spunte. La usano sia i titoli fissi sopra
+        l'elenco sia le spunte di ogni riga: e' la misura comune a tenere ogni spunta
+        esattamente sotto il suo titolo.
+    -->
+    <dimen name="check_column_width">80dp</dimen>
+</resources>
