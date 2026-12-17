@@ -49,6 +49,14 @@ public class MainActivity extends AppCompatActivity {
      */
     private static final int SUCCESS_MS = 5_000;
 
+    /**
+     * L'unica app per cui la sequenza controlla anche la batteria. Ogni suo aggiornamento dal
+     * Play Store riaccende da solo «Consenti l'utilizzo in background», a volte persino
+     * «Senza limitazioni»: quando ha una spunta qualsiasi, il servizio lo rispegne. Le altre
+     * app non lo fanno, e la loro batteria resta come l'ha decisa l'utente.
+     */
+    private static final String INSTAGRAM = "com.instagram.android";
+
     private final AppLoader loader = new AppLoader();
 
     private Selections selections;
@@ -166,18 +174,21 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * Prepara la coda e la consegna al servizio. L'ordine e' quello dell'elenco a schermo, e
-     * per ogni app sara' il servizio a fare prima l'interruzione e poi la cache.
+     * per ogni app sara' il servizio a fare prima l'interruzione, poi la cache, poi la batteria.
      *
      * Con stopOnly entrano in coda solo le app da interrompere, e per quelle si svuota anche
-     * la cache se e' spuntata pure quella; le app con la sola cache restano fuori.
+     * la cache se e' spuntata pure quella; le app con la sola cache restano fuori. Fa eccezione
+     * Instagram: con una spunta qualsiasi entra comunque, almeno per la batteria.
      */
     private void nuke(boolean stopOnly) {
         List<NukeQueue.Job> jobs = new ArrayList<>();
         for (UserApp app : adapter.apps()) {
             boolean stop = selections.isStopSelected(app.packageName);
             boolean cache = selections.isCacheSelected(app.packageName);
-            if (stop || (cache && !stopOnly)) {
-                jobs.add(new NukeQueue.Job(app.packageName, app.label, stop, cache));
+            boolean battery = INSTAGRAM.equals(app.packageName) && (stop || cache);
+            if (stop || (cache && !stopOnly) || battery) {
+                jobs.add(new NukeQueue.Job(app.packageName, app.label, stop,
+                        cache && (stop || !stopOnly), battery));
             }
         }
         if (jobs.isEmpty()) {

@@ -19,12 +19,18 @@
     collaudato sul Titan il 14/10/2026, il tasto OK si trova e l'uscita dell'utente si vede
     come prima.
 
-    packageNames non e' dichiarato di proposito: limitarlo alle Impostazioni renderebbe il
-    servizio cieco a tutto il resto, e con esso sparirebbe la capacita' di accorgersi che
-    l'utente se n'e' andato altrove e di fermare subito la sequenza.
+    packageNames non e' scritto qui ma impostato da NukeService.onServiceConnected(), con il
+    pacchetto delle Impostazioni chiesto ad Android: gli eventi arrivano solo da li', le uniche
+    su cui il servizio agisce. Non lo rende cieco al resto: getRootInActiveWindow() dice
+    comunque quale app e' in primo piano, ed e' cosi' che la sequenza si accorge che l'utente
+    se n'e' andato altrove e si ferma.
+
+    Basta un solo tipo di evento: il servizio non ne usa nessuno, perche' guarda lo schermo a
+    ogni battito, e quelli che servono a tenere aggiornata la sua copia dell'albero dei nodi
+    Android li consegna comunque. typeWindowStateChanged e' il piu' raro, e basta quello.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
     android:canPerformGestures="false"

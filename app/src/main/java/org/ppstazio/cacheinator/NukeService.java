@@ -1,11 +1,15 @@
 package org.ppstazio.cacheinator;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
@@ -18,7 +22,9 @@ import java.util.List;
  * Il servizio che ripete da solo quello che l'utente farebbe a mano: apre la pagina di una
  * app nelle Impostazioni, preme il tasto che ne forza l'interruzione e conferma, poi entra
  * nella voce dell'archiviazione e preme il tasto che svuota la cache. Una app alla volta,
- * nell'ordine dell'elenco, e per ciascuna prima l'interruzione e poi la cache.
+ * nell'ordine dell'elenco, e per ciascuna prima l'interruzione e poi la cache. Per le app che
+ * lo chiedono (solo Instagram, vedi MainActivity) c'e' un terzo passo: apre la pagina della
+ * batteria e spegne «Consenti l'utilizzo in background», se e' acceso.
  *
  * La sequenza non e' guidata dagli eventi ma da un battito regolare: a ogni battito si guarda
  * cosa c'e' davvero a schermo e si decide il passo successivo. E' il modo piu' robusto,
@@ -52,9 +58,25 @@ public class NukeService extends AccessibilityService {
     /** Quante volte si prova a far scorrere una pagina per far comparire una voce. */
     private static final int MAX_SCROLLS = 10;
 
+    /**
+     * Quanto si lascia alla pagina della batteria per mostrare lo stato vero dell'interruttore
+     * prima di credergli quando dice spento: appena aperta, la pagina puo' disegnarlo spento e
+     * accenderlo un attimo dopo, quando ha letto le impostazioni dell'app.
+     */
+    private static final long SWITCH_SETTLE_MS = 1_500L;
+
+    /**
+     * Apre la pagina della batteria di una app, la stessa che si raggiunge dalla sua pagina di
+     * dettaglio con «Utilizzo della batteria per le app». Non e' fra le costanti pubbliche di
+     * Android: per questo, prima di usarla, si controlla che a rispondere siano le Impostazioni.
+     */
+    private static final String ACTION_BATTERY_DETAILS =
+            "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL";
+
     private enum Step {
         IDLE, GAP, WAIT_PAGE, FORCE_STOP, WAIT_CONFIRM, WAIT_STOPPED,
-        OPEN_STORAGE, WAIT_STORAGE, CLEAR_CACHE, WAIT_CACHE
+        OPEN_STORAGE, WAIT_STORAGE, CLEAR_CACHE, WAIT_CACHE,
+        WAIT_BATTERY_PAGE, BACKGROUND_SWITCH, WAIT_BACKGROUND_OFF
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -71,6 +93,7 @@ public class NukeService extends AccessibilityService {
     private long lastSeenSettings;
     private String stopResult;
     private String cacheResult;
+    private String batteryResult;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -95,26 +118,50 @@ public class NukeService extends AccessibilityService {
         }
     };
 
+    /**
+     * Indietro serve solo a chiudere le pagine delle Impostazioni lasciate aperte dalla
+     * sequenza: parte qualche istante dopo la fine, e se nel frattempo a schermo c'e' altro,
+     * compresa Cacheinator stessa, non si preme.
+     */
     private final Runnable back = new Runnable() {
         @Override
         public void run() {
-            performGlobalAction(GLOBAL_ACTION_BACK);
+            if (inFront(false)) {
+                performGlobalAction(GLOBAL_ACTION_BACK);
+            }
         }
     };
 
+    /** Il ritorno in Cacheinator, solo se l'utente non e' passato a un'altra app. */
     private final Runnable reopen = new Runnable() {
         @Override
         public void run() {
-            startActivity(new Intent(NukeService.this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (inFront(true)) {
+                startActivity(new Intent(NukeService.this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
         }
     };
 
+    /**
+     * Limita gli eventi alle sole Impostazioni, le uniche su cui il servizio agisce: le altre
+     * app, e gli altri servizi di accessibilita' del telefono, non ne risentono. Il pacchetto si
+     * chiede ad Android come per i testi, invece di scriverlo nella configurazione. Non toglie
+     * la vista del resto: getRootInActiveWindow() continua a dire quale app e' in primo piano,
+     * ed e' cosi' che ci si accorge che l'utente e' andato altrove.
+     */
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        String settingsPackage = SettingsText.settingsPackage(this);
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (settingsPackage != null && info != null) {
+            info.packageNames = new String[] { settingsPackage };
+            setServiceInfo(info);
+        }
         NukeQueue.setService(this);
-        Log.i(MainActivity.TAG, "servizio di accessibilita' collegato");
+        Log.i(MainActivity.TAG, "servizio di accessibilita' collegato, eventi limitati a "
+                + settingsPackage);
     }
 
     @Override
@@ -201,6 +248,9 @@ public class NukeService extends AccessibilityService {
             case WAIT_STORAGE:  waitStorage(root);  break;
             case CLEAR_CACHE:   clearCache(root);   break;
             case WAIT_CACHE:    waitCache(root);    break;
+            case WAIT_BATTERY_PAGE:   waitBatteryPage(root);   break;
+            case BACKGROUND_SWITCH:   backgroundSwitch(root);  break;
+            case WAIT_BACKGROUND_OFF: waitBackgroundOff(root); break;
             default: break;
         }
     }
@@ -213,6 +263,7 @@ public class NukeService extends AccessibilityService {
         job = queue.get(index);
         stopResult = null;
         cacheResult = null;
+        batteryResult = null;
         scrolls = 0;
         appStart = System.currentTimeMillis();
         lastSeenSettings = appStart;
@@ -222,7 +273,8 @@ public class NukeService extends AccessibilityService {
             stopResult = getString(R.string.report_already_stopped);
         }
         if (!stopPending() && !cachePending()) {
-            closeApp();
+            // Alla pagina della batteria si va direttamente: quella di dettaglio non serve.
+            toBatteryOrClose();
             return;
         }
         openDetails(job.packageName);
@@ -330,7 +382,7 @@ public class NukeService extends AccessibilityService {
             if (!lookFurther(root)) {
                 logScreen(root);
                 cacheResult = getString(R.string.report_no_storage_row);
-                closeApp();
+                toBatteryOrClose();
             }
             return;
         }
@@ -344,7 +396,7 @@ public class NukeService extends AccessibilityService {
             default:
                 if (timedOut()) {
                     cacheResult = getString(R.string.report_no_storage_row);
-                    closeApp();
+                    toBatteryOrClose();
                 }
                 break;
         }
@@ -358,7 +410,7 @@ public class NukeService extends AccessibilityService {
         if (timedOut()) {
             logScreen(root);
             cacheResult = getString(R.string.report_no_cache_button);
-            closeApp();
+            toBatteryOrClose();
         }
     }
 
@@ -368,7 +420,7 @@ public class NukeService extends AccessibilityService {
             if (timedOut()) {
                 logScreen(root);
                 cacheResult = getString(R.string.report_no_cache_button);
-                closeApp();
+                toBatteryOrClose();
             }
             return;
         }
@@ -390,7 +442,7 @@ public class NukeService extends AccessibilityService {
             } else {
                 cacheResult = getString(R.string.report_cache_empty);
             }
-            closeApp();
+            toBatteryOrClose();
             return;
         }
         switch (NodeFinder.click(button, texts.forbidden, texts.clearCache)) {
@@ -399,7 +451,7 @@ public class NukeService extends AccessibilityService {
                 break;
             case DISABLED:
                 cacheResult = getString(R.string.report_cache_empty);
-                closeApp();
+                toBatteryOrClose();
                 break;
             case FORBIDDEN:
                 abort(getString(R.string.report_refused), "tasto della cache non riconosciuto");
@@ -407,7 +459,7 @@ public class NukeService extends AccessibilityService {
             default:
                 if (timedOut()) {
                     cacheResult = getString(R.string.report_no_cache_button);
-                    closeApp();
+                    toBatteryOrClose();
                 }
                 break;
         }
@@ -418,11 +470,110 @@ public class NukeService extends AccessibilityService {
         if (button != null && !button.isEnabled()) {
             // Le Impostazioni spengono il tasto appena la cache e' stata svuotata.
             cacheResult = getString(R.string.report_cache_cleared);
-            closeApp();
+            toBatteryOrClose();
             return;
         }
         if (timedOut()) {
             cacheResult = getString(R.string.report_cache_unconfirmed);
+            toBatteryOrClose();
+        }
+    }
+
+    /**
+     * Apre la pagina della batteria dell'app. Se il testo dell'interruttore non si e' potuto
+     * leggere, o se a rispondere all'azione non sono le Impostazioni, il passo fallisce senza
+     * aprire niente: meglio dirlo che finire su una pagina sconosciuta.
+     */
+    private void startBattery() {
+        if (texts.backgroundUsage == null || !openBatteryDetails(job.packageName)) {
+            batteryResult = getString(R.string.report_battery_unavailable);
+            closeApp();
+            return;
+        }
+        enter(Step.WAIT_BATTERY_PAGE);
+    }
+
+    /**
+     * Si aspetta di vedere sia il nome dell'app sia l'interruttore. Il solo nome non basta:
+     * c'e' anche nella pagina dell'archiviazione o di dettaglio da cui si arriva, ancora a
+     * schermo mentre la nuova si apre, mentre l'interruttore c'e' solo qui.
+     */
+    private void waitBatteryPage(AccessibilityNodeInfo root) {
+        if (NodeFinder.contains(root, job.label)
+                && NodeFinder.contains(root, texts.backgroundUsage)) {
+            enter(Step.BACKGROUND_SWITCH);
+            return;
+        }
+        if (timedOut()) {
+            logScreen(root);
+            batteryResult = getString(R.string.report_no_battery_page);
+            closeApp();
+        }
+    }
+
+    private void backgroundSwitch(AccessibilityNodeInfo root) {
+        NodeFinder.Toggle toggle =
+                NodeFinder.toggleFor(root, texts.backgroundUsage, texts.forbidden);
+        if (toggle.forbidden) {
+            abort(getString(R.string.report_refused),
+                    "interruttore della batteria non riconosciuto");
+            return;
+        }
+        // refresh() perche' lo stato va letto adesso, non com'era quando il nodo e' stato letto.
+        if (toggle.node == null || !toggle.node.refresh()) {
+            if (timedOut()) {
+                logScreen(root);
+                batteryResult = getString(R.string.report_no_background_switch);
+                closeApp();
+            }
+            return;
+        }
+        if (!toggle.node.isChecked()) {
+            if (System.currentTimeMillis() - stepStart < SWITCH_SETTLE_MS) {
+                return;
+            }
+            batteryResult = getString(R.string.report_background_already_off);
+            closeApp();
+            return;
+        }
+        switch (NodeFinder.click(toggle.node, texts.forbidden, texts.backgroundUsage)) {
+            case DONE:
+                enter(Step.WAIT_BACKGROUND_OFF);
+                break;
+            case DISABLED:
+                batteryResult = getString(R.string.report_background_locked);
+                closeApp();
+                break;
+            case FORBIDDEN:
+                abort(getString(R.string.report_refused),
+                        "interruttore della batteria non riconosciuto");
+                break;
+            default:
+                if (timedOut()) {
+                    logScreen(root);
+                    batteryResult = getString(R.string.report_no_background_switch);
+                    closeApp();
+                }
+                break;
+        }
+    }
+
+    /**
+     * L'interruttore deve risultare spento, e Android non deve piu' tenere l'app fra quelle
+     * «Senza limitazioni»: la seconda prova non dipende da come la pagina disegna lo stato.
+     */
+    private void waitBackgroundOff(AccessibilityNodeInfo root) {
+        NodeFinder.Toggle toggle =
+                NodeFinder.toggleFor(root, texts.backgroundUsage, texts.forbidden);
+        boolean off = toggle.node != null && toggle.node.refresh() && !toggle.node.isChecked();
+        if (off && !isUnrestricted(job.packageName)) {
+            batteryResult = getString(R.string.report_background_off);
+            closeApp();
+            return;
+        }
+        if (timedOut()) {
+            logScreen(root);
+            batteryResult = getString(R.string.report_background_not_off);
             closeApp();
         }
     }
@@ -432,6 +583,15 @@ public class NukeService extends AccessibilityService {
         scrolls = 0;
         if (cachePending()) {
             enter(Step.OPEN_STORAGE);
+        } else {
+            toBatteryOrClose();
+        }
+    }
+
+    /** Finita la cache, o se non c'era, si passa alla batteria, se era stata chiesta. */
+    private void toBatteryOrClose() {
+        if (batteryPending()) {
+            startBattery();
         } else {
             closeApp();
         }
@@ -456,6 +616,9 @@ public class NukeService extends AccessibilityService {
         }
         if (cachePending()) {
             cacheResult = reason;
+        }
+        if (batteryPending()) {
+            batteryResult = reason;
         }
         closeApp();
     }
@@ -486,21 +649,22 @@ public class NukeService extends AccessibilityService {
 
     private void recordOutcome() {
         StringBuilder detail = new StringBuilder();
-        if (stopResult != null) {
-            detail.append(stopResult);
-        }
-        if (cacheResult != null) {
+        for (String result : new String[] { stopResult, cacheResult, batteryResult }) {
+            if (result == null) {
+                continue;
+            }
             if (detail.length() > 0) {
                 detail.append(", ");
             }
-            detail.append(cacheResult);
+            detail.append(result);
         }
         if (detail.length() == 0) {
             detail.append(getString(R.string.report_not_run));
         }
         Log.i(MainActivity.TAG, job.label + ": " + detail);
         boolean ok = (!job.stop || succeeded(stopResult))
-                && (!job.cache || succeeded(cacheResult));
+                && (!job.cache || succeeded(cacheResult))
+                && (!job.battery || succeeded(batteryResult));
         outcomes.add(new NukeQueue.Outcome(job.label, detail.toString(), ok));
     }
 
@@ -509,7 +673,9 @@ public class NukeService extends AccessibilityService {
         return result != null && (result.equals(getString(R.string.report_stopped))
                 || result.equals(getString(R.string.report_already_stopped))
                 || result.equals(getString(R.string.report_cache_cleared))
-                || result.equals(getString(R.string.report_cache_empty)));
+                || result.equals(getString(R.string.report_cache_empty))
+                || result.equals(getString(R.string.report_background_off))
+                || result.equals(getString(R.string.report_background_already_off)));
     }
 
     /** cause e' null se la sequenza e' arrivata in fondo, altrimenti dice perche' no. */
@@ -560,6 +726,55 @@ public class NukeService extends AccessibilityService {
                         | Intent.FLAG_ACTIVITY_NO_ANIMATION));
     }
 
+    /**
+     * Apre la pagina della batteria di quella app, con le stesse opzioni di openDetails().
+     * Restituisce false, senza aprire niente, se a rispondere non sono le Impostazioni o se
+     * Android rifiuta di aprirla.
+     */
+    private boolean openBatteryDetails(String packageName) {
+        Intent intent = new Intent(ACTION_BATTERY_DETAILS,
+                Uri.fromParts("package", packageName, null));
+        ResolveInfo handler = getPackageManager().resolveActivity(intent, 0);
+        if (handler == null || handler.activityInfo == null
+                || !texts.settingsPackage.equals(handler.activityInfo.packageName)) {
+            Log.w(MainActivity.TAG, "la pagina della batteria non la apre nessuno, o non le "
+                    + "Impostazioni: " + (handler != null ? handler.activityInfo : null));
+            return false;
+        }
+        try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w(MainActivity.TAG, "pagina della batteria non apribile", e);
+            return false;
+        }
+    }
+
+    /** Vero se Android tiene l'app fra quelle «Senza limitazioni» per la batteria. */
+    private boolean isUnrestricted(String packageName) {
+        PowerManager power = getSystemService(PowerManager.class);
+        return power != null && power.isIgnoringBatteryOptimizations(packageName);
+    }
+
+    /**
+     * Vero se in primo piano ci sono le Impostazioni, oppure Cacheinator quando withSelf e'
+     * vero. Le azioni di fine sequenza partono qualche istante dopo, e nel frattempo l'utente
+     * puo' aver aperto un'altra app: li' non vanno fatte.
+     */
+    private boolean inFront(boolean withSelf) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        CharSequence front = root != null ? root.getPackageName() : null;
+        boolean ours = front != null
+                && ((texts != null && texts.settingsPackage.contentEquals(front))
+                || (withSelf && getPackageName().contentEquals(front)));
+        if (!ours) {
+            Log.i(MainActivity.TAG, "azione di fine sequenza saltata: in primo piano " + front);
+        }
+        return ours;
+    }
+
     /** Vero se Android considera gia' fermo quel pacchetto. */
     private boolean isStopped(String packageName) {
         try {
@@ -586,6 +801,10 @@ public class NukeService extends AccessibilityService {
 
     private boolean cachePending() {
         return job.cache && cacheResult == null;
+    }
+
+    private boolean batteryPending() {
+        return job.battery && batteryResult == null;
     }
 
     private boolean timedOut() {

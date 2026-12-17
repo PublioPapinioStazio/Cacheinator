@@ -15,7 +15,8 @@ import java.util.Locale;
  * tasto accanto a quello che forza l'interruzione e' quello che disinstalla, e nella pagina
  * dell'archiviazione quello accanto al tasto della cache cancella i dati e i login. Nessun
  * metodo di questa classe ragiona per posizione, per indice o per coordinate sullo schermo:
- * solo per testo esatto.
+ * solo per testo esatto. L'unico elemento senza testo che si tocca e' un interruttore, e lo
+ * si riconosce perche' e' l'unica cosa spuntabile nella stessa riga di un testo esatto.
  */
 final class NodeFinder {
 
@@ -25,7 +26,55 @@ final class NodeFinder {
     /** Esito di un tentativo di tocco, gia' pronto per finire nel riepilogo. */
     enum Click { DONE, NOT_FOUND, DISABLED, FORBIDDEN, FAILED }
 
+    /** Esito della ricerca di un interruttore: vedi {@link #toggleFor}. */
+    static final class Toggle {
+
+        static final Toggle NONE = new Toggle(null, false);
+        static final Toggle REFUSED = new Toggle(null, true);
+
+        /** L'interruttore; null se non c'e' o se non lo si deve toccare. */
+        final AccessibilityNodeInfo node;
+        /** Vero se nella sua riga c'e' un testo vietato: la schermata non e' quella attesa. */
+        final boolean forbidden;
+
+        private Toggle(AccessibilityNodeInfo node, boolean forbidden) {
+            this.node = node;
+            this.forbidden = forbidden;
+        }
+    }
+
     private NodeFinder() { }
+
+    /**
+     * L'interruttore che sta nella stessa riga del testo esatto label.
+     *
+     * Nelle Impostazioni di Android 16 riga e interruttore sono due bersagli distinti: toccare
+     * la riga apre un'altra pagina, e a cambiare lo stato e' solo l'interruttore, che non ha
+     * testo. Quindi si cerca il testo, si risale alla riga che reagisce al tocco e li' dentro si
+     * prende l'unico elemento spuntabile. Se ce n'e' piu' di uno, o nessuno, non si sceglie a
+     * caso: si dice di non averlo trovato.
+     */
+    static Toggle toggleFor(AccessibilityNodeInfo root, String label, List<String> forbidden) {
+        AccessibilityNodeInfo title = findExact(root, label);
+        AccessibilityNodeInfo row = title != null ? clickableAncestor(title) : null;
+        if (row == null) {
+            return Toggle.NONE;
+        }
+        String danger = forbiddenInside(row, forbidden);
+        if (danger != null) {
+            Log.w(MainActivity.TAG, "non tocco l'interruttore di [" + label
+                    + "]: nella sua riga c'e' anche [" + danger + "]");
+            return Toggle.REFUSED;
+        }
+        List<AccessibilityNodeInfo> checkables = new ArrayList<>();
+        collectCheckables(row, checkables);
+        if (checkables.size() != 1) {
+            Log.w(MainActivity.TAG, "nella riga di [" + label + "] ci sono "
+                    + checkables.size() + " interruttori invece di uno");
+            return Toggle.NONE;
+        }
+        return new Toggle(checkables.get(0), false);
+    }
 
     /**
      * Il nodo il cui testo e' **esattamente** quello cercato, oppure null.
@@ -170,6 +219,19 @@ final class NodeFinder {
         String value = text.toString().trim();
         if (!value.isEmpty() && !out.contains(value)) {
             out.add(value);
+        }
+    }
+
+    private static void collectCheckables(AccessibilityNodeInfo node,
+                                          List<AccessibilityNodeInfo> out) {
+        if (node == null) {
+            return;
+        }
+        if (node.isCheckable()) {
+            out.add(node);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectCheckables(node.getChild(i), out);
         }
     }
 

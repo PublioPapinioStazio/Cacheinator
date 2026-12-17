@@ -2,7 +2,7 @@
     <string name="app_name">Cacheinator</string>
 
     <!-- Descrizione mostrata da Android in Impostazioni -> Accessibilità. -->
-    <string name="accessibility_service_description">Permette a Cacheinator di premere al posto tuo «Forza interruzione» e «Svuota cache» nelle Impostazioni, per le sole app che hai spuntato.</string>
+    <string name="accessibility_service_description">Permette a Cacheinator di premere al posto tuo «Forza interruzione» e «Svuota cache» nelle Impostazioni, per le sole app che hai spuntato. Per Instagram spegne anche «Consenti l\'utilizzo in background», se è acceso.</string>
 
     <!-- Riga di stato del servizio, in cima alla schermata. -->
     <string name="service_on">✓ Servizio di accessibilità attivo</string>
@@ -52,4 +52,11 @@
     <string name="report_cache_unconfirmed">premuto «Svuota cache», ma non ho potuto confermarlo</string>
     <string name="report_refused">accanto al tasto giusto ce n\'era uno pericoloso, quindi non ho premuto niente</string>
     <string name="report_timeout">tempo scaduto</string>
+    <string name="report_background_off">uso in background disattivato</string>
+    <string name="report_background_already_off">uso in background già disattivato</string>
+    <string name="report_battery_unavailable">non riesco ad aprire la pagina della batteria</string>
+    <string name="report_no_battery_page">non ho riconosciuto la pagina della batteria</string>
+    <string name="report_no_background_switch">non ho trovato l\'interruttore «Consenti l\'utilizzo in background»</string>
+    <string name="report_background_locked">l\'interruttore «Consenti l\'utilizzo in background» è bloccato</string>
+    <string name="report_background_not_off">l\'uso in background non risulta disattivato</string>
 </resources>

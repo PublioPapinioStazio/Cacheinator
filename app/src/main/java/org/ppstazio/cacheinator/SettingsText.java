@@ -26,7 +26,9 @@ import java.util.List;
  * cancella i dati sta accanto a quello che svuota la cache.
  *
  * Se anche un solo testo non si risolve, {@link #read} restituisce null e la sequenza non
- * parte: su questa schermata tirare a indovinare non e' un rischio accettabile.
+ * parte: su questa schermata tirare a indovinare non e' un rischio accettabile. L'unica
+ * eccezione e' l'interruttore della batteria, che serve a un solo passo: se manca, fallisce
+ * quel passo e basta.
  */
 final class SettingsText {
 
@@ -41,6 +43,14 @@ final class SettingsText {
             "uninstall_text", "disable_text", "clear_user_data_text", "dlg_delete"
     };
 
+    /**
+     * L'interruttore «Consenti l'utilizzo in background» della pagina della batteria di una
+     * app. E' facoltativo: serve solo al passo della batteria, e se manca e' giusto che
+     * fallisca quel passo e non che si fermi tutto il resto.
+     */
+    private static final String BACKGROUND_USAGE =
+            "manager_battery_usage_allow_background_usage_title";
+
     final String settingsPackage;
     final String forceStop;
     final String forceStopTitle;
@@ -49,8 +59,11 @@ final class SettingsText {
     final String clearCache;
     final String computing;
     final List<String> forbidden;
+    /** Null se queste Impostazioni non lo hanno: vedi {@link #BACKGROUND_USAGE}. */
+    final String backgroundUsage;
 
-    private SettingsText(String settingsPackage, String[] needed, List<String> forbidden) {
+    private SettingsText(String settingsPackage, String[] needed, List<String> forbidden,
+                         String backgroundUsage) {
         this.settingsPackage = settingsPackage;
         this.forceStop = needed[0];
         this.forceStopTitle = needed[1];
@@ -59,23 +72,35 @@ final class SettingsText {
         this.clearCache = needed[4];
         this.computing = needed[5];
         this.forbidden = forbidden;
+        this.backgroundUsage = backgroundUsage;
     }
 
     /**
-     * Legge i testi dalle Impostazioni di questo telefono, oppure restituisce null se non ci
-     * riesce. Il nome del pacchetto delle Impostazioni non e' scritto nel codice: lo si
-     * chiede ad Android, domandandogli chi sa aprire la pagina di dettaglio di una app.
+     * Il pacchetto delle Impostazioni di questo telefono, oppure null. Non e' scritto nel
+     * codice: lo si chiede ad Android, domandandogli chi sa aprire la pagina di dettaglio di
+     * una app.
      */
-    static SettingsText read(Context context) {
-        PackageManager packages = context.getPackageManager();
+    static String settingsPackage(Context context) {
         Intent probe = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", context.getPackageName(), null));
-        ResolveInfo handler = packages.resolveActivity(probe, 0);
+        ResolveInfo handler = context.getPackageManager().resolveActivity(probe, 0);
         if (handler == null || handler.activityInfo == null) {
             Log.w(MainActivity.TAG, "nessuna app sa aprire la pagina di dettaglio delle app");
             return null;
         }
-        String settingsPackage = handler.activityInfo.packageName;
+        return handler.activityInfo.packageName;
+    }
+
+    /**
+     * Legge i testi dalle Impostazioni di questo telefono, oppure restituisce null se non ci
+     * riesce.
+     */
+    static SettingsText read(Context context) {
+        PackageManager packages = context.getPackageManager();
+        String settingsPackage = settingsPackage(context);
+        if (settingsPackage == null) {
+            return null;
+        }
         Resources resources;
         try {
             resources = packages.getResourcesForApplication(settingsPackage);
@@ -98,10 +123,12 @@ final class SettingsText {
             }
             forbidden.add(text);
         }
+        String backgroundUsage = string(resources, settingsPackage, BACKGROUND_USAGE);
         Log.i(MainActivity.TAG, "testi letti da " + settingsPackage + ": "
-                + Arrays.toString(needed) + "; da non premere mai: " + forbidden);
+                + Arrays.toString(needed) + "; da non premere mai: " + forbidden
+                + "; interruttore della batteria: " + backgroundUsage);
         return new SettingsText(settingsPackage, needed,
-                Collections.unmodifiableList(forbidden));
+                Collections.unmodifiableList(forbidden), backgroundUsage);
     }
 
     private static String string(Resources resources, String packageName, String name) {

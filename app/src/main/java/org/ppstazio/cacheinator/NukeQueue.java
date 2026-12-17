@@ -18,18 +18,24 @@ import java.util.List;
  */
 final class NukeQueue {
 
-    /** Una app da trattare e cosa farle. */
+    /**
+     * Una app da trattare e cosa farle. battery vuol dire spegnere «Consenti l'utilizzo in
+     * background» nella sua pagina della batteria, se e' acceso: lo decide la schermata, e
+     * per ora solo per Instagram.
+     */
     static final class Job {
         final String packageName;
         final String label;
         final boolean stop;
         final boolean cache;
+        final boolean battery;
 
-        Job(String packageName, String label, boolean stop, boolean cache) {
+        Job(String packageName, String label, boolean stop, boolean cache, boolean battery) {
             this.packageName = packageName;
             this.label = label;
             this.stop = stop;
             this.cache = cache;
+            this.battery = battery;
         }
     }
 
