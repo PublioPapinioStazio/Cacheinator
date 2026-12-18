@@ -10,6 +10,12 @@ import java.util.Set;
  * Le spunte delle due colonne, ricordate fra un'apertura e l'altra dell'app: lo scopo di
  * Cacheinator e' non dover rifare a mano la stessa cosa tutte le volte, e la scelta delle app
  * e' la prima cosa che non va rifatta.
+ *
+ * Una regola lega le due colonne: un'app da interrompere ha sempre anche la cache da svuotare,
+ * perche' non c'e' caso in cui si voglia l'una senza l'altra. La regola sta qui, nei dati, e
+ * non solo nella schermata: cosi' la vede allo stesso modo anche chi costruisce la sequenza.
+ * Togliere «Interrompi» invece lascia la cache com'e': una spunta che si vede non sparisce da
+ * sola.
  */
 final class Selections {
 
@@ -27,6 +33,10 @@ final class Selections {
         // esplicitamente, e cambiarlo sul posto darebbe un risultato imprevedibile.
         stop = new HashSet<>(prefs.getStringSet(KEY_STOP, new HashSet<String>()));
         cache = new HashSet<>(prefs.getStringSet(KEY_CACHE, new HashSet<String>()));
+        // Le spunte salvate prima della regola potrebbero non rispettarla: si sistemano subito.
+        if (cache.addAll(stop)) {
+            save();
+        }
     }
 
     boolean isStopSelected(String packageName) {
@@ -37,19 +47,32 @@ final class Selections {
         return cache.contains(packageName);
     }
 
+    /** Spuntare «Interrompi» spunta anche la cache; toglierlo lascia la cache com'e'. */
     void setStopSelected(String packageName, boolean selected) {
-        change(stop, packageName, selected);
+        boolean changed = selected ? stop.add(packageName) : stop.remove(packageName);
+        if (selected) {
+            changed |= cache.add(packageName);
+        }
+        if (changed) {
+            save();
+        }
     }
 
+    /**
+     * La cache di un'app da interrompere non si puo' togliere: la schermata lo impedisce gia',
+     * qui lo si garantisce.
+     */
     void setCacheSelected(String packageName, boolean selected) {
-        change(cache, packageName, selected);
-    }
-
-    private void change(Set<String> target, String packageName, boolean selected) {
-        boolean changed = selected ? target.add(packageName) : target.remove(packageName);
-        if (!changed) {
+        if (!selected && stop.contains(packageName)) {
             return;
         }
+        boolean changed = selected ? cache.add(packageName) : cache.remove(packageName);
+        if (changed) {
+            save();
+        }
+    }
+
+    private void save() {
         // Si riscrivono tutte e due: costa niente e toglie il dubbio su quale sia cambiata.
         prefs.edit()
                 .putStringSet(KEY_STOP, new HashSet<>(stop))

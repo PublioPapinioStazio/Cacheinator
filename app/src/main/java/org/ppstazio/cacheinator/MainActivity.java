@@ -176,8 +176,9 @@ public class MainActivity extends AppCompatActivity {
      * Prepara la coda e la consegna al servizio. L'ordine e' quello dell'elenco a schermo, e
      * per ogni app sara' il servizio a fare prima l'interruzione, poi la cache, poi la batteria.
      *
-     * Con stopOnly entrano in coda solo le app da interrompere, e per quelle si svuota anche
-     * la cache se e' spuntata pure quella; le app con la sola cache restano fuori. Fa eccezione
+     * Con stopOnly entrano in coda solo le app da interrompere, e per quelle si svuota sempre
+     * anche la cache, che «Interrompi» porta con se' (vedi Selections); le app con la sola
+     * cache restano fuori. Fa eccezione
      * Instagram: con una spunta qualsiasi entra comunque, almeno per la batteria.
      */
     private void nuke(boolean stopOnly) {

@@ -18,6 +18,9 @@ import java.util.List;
  * Disegna le righe dell'elenco: a sinistra l'icona e il nome dell'app, a destra le due
  * spunte. Le spunte scrivono subito in {@link Selections}, cosi' la scelta e' gia' salvata
  * anche se l'app viene chiusa senza premere niente.
+ *
+ * Mentre «Interrompi» e' spuntata, «Svuota cache» e' spuntata e spenta: la regola che le lega
+ * sta in Selections, qui la si mostra.
  */
 final class AppAdapter extends RecyclerView.Adapter<AppAdapter.AppHolder> {
 
@@ -79,15 +82,27 @@ final class AppAdapter extends RecyclerView.Adapter<AppAdapter.AppHolder> {
             // Le righe si riciclano: rimettere lo stato con l'ascoltatore ancora attaccato
             // farebbe salvare la spunta a nome dell'app che prima occupava questa riga.
             stop.setOnCheckedChangeListener(null);
-            cache.setOnCheckedChangeListener(null);
             stop.setChecked(selections.isStopSelected(app.packageName));
-            cache.setChecked(selections.isCacheSelected(app.packageName));
             stop.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
                 public void onCheckedChanged(CompoundButton button, boolean checked) {
                     selections.setStopSelected(app.packageName, checked);
+                    // La cache segue subito, senza ridisegnare l'elenco.
+                    showCache(app);
                 }
             });
+            showCache(app);
+        }
+
+        /**
+         * Rimette la spunta della cache com'e' salvata, spenta se l'app e' da interrompere.
+         * L'ascoltatore si stacca per lo stesso motivo di bind(), e perche' rimettere lo stato
+         * non e' una scelta dell'utente da salvare.
+         */
+        private void showCache(final UserApp app) {
+            cache.setOnCheckedChangeListener(null);
+            cache.setChecked(selections.isCacheSelected(app.packageName));
+            cache.setEnabled(!selections.isStopSelected(app.packageName));
             cache.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
                 public void onCheckedChanged(CompoundButton button, boolean checked) {
